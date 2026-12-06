@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -441,13 +443,15 @@ private fun FontPickerDialog(current: ClockFont, onDismiss: () -> Unit, onPick: 
  * lands here; [parse] turns it into the value to save, or null to flag it as not recognized.
  */
 @Composable
-private fun TextInputDialog(
+internal fun TextInputDialog(
     title: String,
     hint: String,
     initial: String,
     parse: (String) -> String?,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    password: Boolean = false,
+    invalidText: String = "Lien non reconnu",
 ) {
     var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
     var invalid by remember { mutableStateOf(false) }
@@ -483,7 +487,11 @@ private fun TextInputDialog(
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = ToolkitColors.OnSurface),
                 cursorBrush = SolidColor(ToolkitColors.Accent),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (password) KeyboardType.Password else KeyboardType.Uri,
+                    imeAction = ImeAction.Done,
+                ),
+                visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardActions = KeyboardActions(onDone = { save() }),
                 modifier = Modifier
                     .padding(top = 18.dp)
@@ -499,7 +507,7 @@ private fun TextInputDialog(
             )
             if (invalid) {
                 Text(
-                    "Lien non reconnu",
+                    invalidText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = ToolkitColors.Danger,
                     modifier = Modifier.padding(top = 8.dp),

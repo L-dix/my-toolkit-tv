@@ -9,6 +9,11 @@ lifecycle = "2.9.4"
 activityCompose = "1.13.0"
 profileinstaller = "1.4.1"
 zxing = "3.5.3"
+media3 = "1.9.0"
+# Jellyfin's build of Media3's FFmpeg audio decoder; its version follows Media3's.
+media3Ffmpeg = "1.9.0+1"
+smbj = "0.15.0"
+smbjRpc = "0.12.13"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -29,6 +34,11 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
+media3-ffmpeg = { group = "org.jellyfin.media3", name = "media3-ffmpeg-decoder", version.ref = "media3Ffmpeg" }
+smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
+smbj-rpc = { group = "com.rapid7.client", name = "dcerpc", version.ref = "smbjRpc" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

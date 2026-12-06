@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
+import com.tk.toolkit.tv.videos.VideosActivity
 
 /** Reads launchable apps from the package manager. */
 class AppRepository(private val context: Context) {
@@ -37,7 +38,9 @@ class AppRepository(private val context: Context) {
         // Prefer the leanback entry point when an app has both.
         for ((info, isLeanback) in leanback.map { it to true } + regular.map { it to false }) {
             val pkg = info.activityInfo.packageName
-            if (pkg == context.packageName || !seen.add(pkg)) continue
+            // Toolkit itself isn't listed, only its "Vidéos PC" tile.
+            if (pkg == context.packageName && info.activityInfo.name != VideosActivity::class.java.name) continue
+            if (!seen.add(pkg)) continue
             val updated = runCatching { pm.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(0L)
             val cached = cache[pkg]
             val app = if (cached != null && cached.lastUpdateTime == updated && cached.isLeanback == isLeanback) {

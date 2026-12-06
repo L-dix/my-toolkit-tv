@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -79,8 +80,10 @@ fun AppActionsDialog(
                     onTogglePinned,
                 )
                 ActionItem("Infos sur l'appli", "Stockage, autorisations…", onAppInfo)
-                ActionItem("Forcer l'arrêt", "Fermer complètement l'appli", onForceStop)
-                if (app.canUninstall) {
+                // Toolkit's own "Vidéos PC" tile: stopping or uninstalling it would hit Toolkit.
+                val isToolkit = app.packageName == LocalContext.current.packageName
+                if (!isToolkit) ActionItem("Forcer l'arrêt", "Fermer complètement l'appli", onForceStop)
+                if (app.canUninstall && !isToolkit) {
                     ActionItem(
                         if (app.isUpdatedSystemApp) "Désinstaller les mises à jour" else "Désinstaller",
                         if (app.isUpdatedSystemApp) "Revenir à la version d'origine" else "Supprimer de cette TV",

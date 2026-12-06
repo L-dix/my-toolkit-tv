@@ -43,6 +43,8 @@ android {
             optimization {
                 enable = true
             }
+            // SMB libraries (Windows shared folders) for the video player.
+            proguardFiles("proguard-rules.pro")
             // Personal sideloaded app: the CI release key when available, else the debug key
             // so local release builds install over debug builds.
             signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
@@ -54,6 +56,16 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    lint {
+        // Media3 marks much of its API "unstable" (it may change between versions); the version is pinned.
+        disable += "UnsafeOptInUsageError"
+    }
+    packaging {
+        resources {
+            // Duplicate metadata from the SMB libraries' Java dependencies.
+            excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+        }
     }
 }
 
@@ -73,6 +85,13 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
     // QR code of the settings backup.
     implementation(libs.zxing.core)
+    // Video player: Media3 (the TV's own decoders), FFmpeg for the audio formats the TV can't
+    // decode, and SMB to read the PC's shared folder over Wi-Fi.
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+    implementation(libs.media3.ffmpeg)
+    implementation(libs.smbj)
+    implementation(libs.smbj.rpc)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
