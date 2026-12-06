@@ -23,6 +23,23 @@ Fork de teja2495/my-toolkit-tv, personnalisé pour une seule TV. Lire ce fichier
   - **3** = playlist YouTube.
   - Valeurs par défaut dans `data/Shortcuts.kt`.
 
+## Lecteur vidéo (`videos/`, décembre 2026 — pas encore testé sur la TV)
+- Besoin : les vidéos sont sur un **dossier partagé d'un PC Windows, lues en Wi-Fi**. Le lecteur natif de la TV est fluide mais lit peu de formats ; VLC lit tout mais fait des artefacts (cubes de couleur), du chargement et des freezes.
+- Tuile « Vidéos PC » (`VideosActivity`, ajoutée à la grille par exception dans `AppRepository`) :
+  - recherche des PC (port 445 sur le /24, nom NetBIOS) ;
+  - login Windows et choix du partage (smbj + dcerpc) ;
+  - navigation dans les dossiers.
+  - Réglages et positions de reprise : `VideoPrefs`, fichier « videos », hors sauvegarde `TK1:` (mot de passe).
+- `PlayerActivity` :
+  - Media3 1.9.0 + FFmpeg audio de Jellyfin (`1.9.0+1`, version liée à Media3) ;
+  - `SmbDataSource` lit par blocs de 1 à 4 Mo, avec un tampon de 2 min (au plus 160 Mo, `largeHeap`) ;
+  - passe à **VLC** (même position) si la TV ne décode pas la piste vidéo ou audio, ou si une erreur de décodage ou de format survient ;
+  - sous-titres .srt/.ass/.vtt à côté de la vidéo chargés automatiquement ;
+  - aussi proposé dans « Ouvrir avec » (VIEW video/*).
+- Règles R8 des bibliothèques SMB dans `app/proguard-rules.pro`.
+- Notes pour la visite de l'utilisateur à la TV : `A_FAIRE_A_LA_TV.md` (tests à faire, quoi rapporter). Lire ses retours à la lumière de ce fichier.
+- Pistes si c'est encore saccadé : lectures SMB en parallèle (`readAsync`, plusieurs requêtes en vol), tampon plus gros, vérifier le débit Wi-Fi.
+
 ## Déjà essayé, ne pas refaire
 - **Kick** (`com.kick.mobile`) :
   - aucun lien ne l'ouvre sur une chaîne (`kick.com/<nom>`, `/videos`, `kick://…`) ;

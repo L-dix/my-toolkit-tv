@@ -22,6 +22,10 @@ android {
         targetSdk = 37
         versionCode = buildNumber ?: 1
         versionName = if (buildNumber != null) "1.0.$buildNumber" else "1.0"
+        // TVs are ARM: leave out the x86 builds of the FFmpeg decoder.
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
 
     }
 
