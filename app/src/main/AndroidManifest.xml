@@ -61,7 +61,10 @@
             android:icon="@mipmap/ic_launcher"
             android:label="@string/videos_name"
             android:screenOrientation="landscape"
+            android:taskAffinity="com.tk.toolkit.tv.videos"
             tools:ignore="DiscouragedApi">
+            <!-- Its own task: launched in Toolkit's, the home screen's clearTaskOnLaunch would
+                 close it at once. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
