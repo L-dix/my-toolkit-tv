@@ -14,6 +14,8 @@ import com.hierynomus.security.bc.BCSecurityProvider
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.common.SMBRuntimeException
+import com.hierynomus.spnego.SpnegoException
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
@@ -73,14 +75,15 @@ object Smb {
         if (current != null && key == sessionKey && connection?.isConnected == true) return current
         reset()
         val conn = client.connect(host)
-        val auth = if (user.isBlank()) {
-            AuthenticationContext.guest()
+        val opened = if (user.isBlank()) {
+            // Without an account, as other apps do: Windows' guest, else an anonymous session.
+            runCatching { conn.authenticate(AuthenticationContext.guest()) }
+                .getOrElse { conn.authenticate(AuthenticationContext.anonymous()) }
         } else {
             // "PC\name" or "DOMAIN\name"; a Microsoft account is just its e-mail address.
             val domain = user.substringBefore('\\', "")
-            AuthenticationContext(user.substringAfter('\\'), password.toCharArray(), domain)
+            conn.authenticate(AuthenticationContext(user.substringAfter('\\'), password.toCharArray(), domain))
         }
-        val opened = conn.authenticate(auth)
         connection = conn
         session = opened
         sessionKey = key
@@ -193,6 +196,19 @@ object Smb {
 
     fun isSubtitle(name: String) = name.substringAfterLast('.', "").lowercase() in SUBTITLE_EXTENSIONS
 
+    private fun isUnreachable(error: Throwable): Boolean = error.causes().any {
+        it is ConnectException || it is SocketTimeoutException || it is NoRouteToHostException ||
+            it is UnknownHostException || it is TransportException
+    }
+
+    /** Whether the PC answered but wants a (different) account. */
+    fun needsAccount(error: Throwable): Boolean {
+        val status = error.causes().filterIsInstance<SMBApiException>().firstOrNull()?.status
+        if (status in ACCOUNT_REFUSED) return true
+        // Guest refused for want of signing and the like: smbj's own errors, the network being fine.
+        return !isUnreachable(error) && error.causes().any { it is SMBRuntimeException || it is SpnegoException }
+    }
+
     /** A short French explanation of why talking to the PC failed. */
     fun describe(error: Throwable): String {
         val status = error.causes().filterIsInstance<SMBApiException>().firstOrNull()?.status
@@ -201,10 +217,7 @@ object Smb {
             status == NtStatus.STATUS_PASSWORD_EXPIRED -> "Le mot de passe de ce compte Windows a expiré."
             status == NtStatus.STATUS_ACCESS_DENIED -> "Le PC refuse l'accès à ce dossier avec ce compte."
             status == NtStatus.STATUS_BAD_NETWORK_NAME -> "Ce dossier partagé n'existe plus sur le PC."
-            error.causes().any {
-                it is ConnectException || it is SocketTimeoutException || it is NoRouteToHostException ||
-                    it is UnknownHostException || it is TransportException
-            } -> "Le PC ne répond pas : est-il allumé, réveillé et sur le même Wi-Fi que la TV ?"
+            isUnreachable(error) -> "Le PC ne répond pas : est-il allumé, réveillé et sur le même Wi-Fi que la TV ?"
             else -> error.message ?: error.javaClass.simpleName
         }
     }
@@ -288,6 +301,10 @@ object Smb {
     private const val SCAN_TIMEOUT_MS = 600
     /** Header (12) + question name (34) + type, class, TTL, length (10). */
     private const val NAMES_OFFSET = 56
+    private val ACCOUNT_REFUSED = setOf(
+        NtStatus.STATUS_LOGON_FAILURE, NtStatus.STATUS_ACCESS_DENIED, NtStatus.STATUS_ACCOUNT_DISABLED,
+        NtStatus.STATUS_NOT_SUPPORTED,
+    )
     private val EXPIRED = setOf(NtStatus.STATUS_NETWORK_SESSION_EXPIRED, NtStatus.STATUS_USER_SESSION_DELETED)
 
     private val VIDEO_EXTENSIONS = setOf(

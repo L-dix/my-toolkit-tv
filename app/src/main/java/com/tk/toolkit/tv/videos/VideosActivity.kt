@@ -69,8 +69,16 @@ class VideosActivity : ComponentActivity() {
 private sealed interface Screen {
     /** Looking for the PCs of the network. */
     data object Search : Screen
-    data class Login(val host: String, val name: String?) : Screen
-    data class Shares(val host: String, val user: String, val password: String) : Screen
+    /** [refused]: the PC turned down the attempt without an account. */
+    data class Login(val host: String, val name: String?, val refused: Boolean = false) : Screen
+    /** [withoutAccount]: first try, like other apps, before asking for a Windows account. */
+    data class Shares(
+        val host: String,
+        val user: String,
+        val password: String,
+        val name: String? = null,
+        val withoutAccount: Boolean = false,
+    ) : Screen
     data class Folder(val server: SmbServer, val path: String) : Screen
 }
 
@@ -118,7 +126,7 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                 focusKey = current.path
                 open(current.copy(path = current.path.substringBeforeLast('/', "")))
             }
-            is Screen.Shares -> open(Screen.Login(current.host, null))
+            is Screen.Shares -> if (current.withoutAccount) open(Screen.Search) else open(Screen.Login(current.host, current.name))
             is Screen.Login -> open(Screen.Search)
             Screen.Search -> prefs.server?.let { open(Screen.Folder(it, prefs.lastFolder)) } ?: onClose()
         }
@@ -139,7 +147,7 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                 }
                 rows = found.map { pc ->
                     ListEntry(pc.address, pc.name ?: pc.address, if (pc.name != null) pc.address else "Nom inconnu") {
-                        open(Screen.Login(pc.address, pc.name))
+                        open(Screen.Shares(pc.address, "", "", pc.name, withoutAccount = true))
                     }
                 } + listOf(
                     ListEntry(":manual", "Saisir l'adresse du PC", "Par exemple 192.168.1.20") { editing = Field.Address },
@@ -147,7 +155,8 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                 )
             }
             is Screen.Login -> {
-                status = "Connexion à ${current.name ?: current.host} : le compte Windows du PC " +
+                status = (if (current.refused) "Ce PC n'ouvre pas son partage sans compte. " else "") +
+                    "Connexion à ${current.name ?: current.host} : le compte Windows du PC " +
                     "(pour un compte Microsoft, son adresse e-mail et son mot de passe, pas le code PIN)."
                 rows = emptyList()
             }
@@ -167,8 +176,12 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                         }
                     }
                 }.onFailure {
-                    status = Smb.describe(it)
-                    rows = listOf(ListEntry(":back", "Revenir à l'identifiant", "") { open(Screen.Login(current.host, null)) })
+                    if (current.withoutAccount && Smb.needsAccount(it)) {
+                        open(Screen.Login(current.host, current.name, refused = true))
+                    } else {
+                        status = Smb.describe(it)
+                        rows = listOf(ListEntry(":back", "Se connecter avec un compte", "") { open(Screen.Login(current.host, current.name)) })
+                    }
                 }
             }
             is Screen.Folder -> {
@@ -222,7 +235,7 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                 rows
             } else {
                 loginRows(login, user, password, onEdit = { editing = it }) {
-                    open(Screen.Shares(login.host, user, password))
+                    open(Screen.Shares(login.host, user, password, login.name))
                 }
             }
         }
@@ -238,7 +251,7 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
             onDismiss = { editing = null },
             onSave = {
                 editing = null
-                open(Screen.Login(it, null))
+                open(Screen.Shares(it, "", "", withoutAccount = true))
             },
             invalidText = "Adresse non reconnue",
         )

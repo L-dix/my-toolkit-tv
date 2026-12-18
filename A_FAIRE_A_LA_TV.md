@@ -4,7 +4,8 @@ Nouveau : **le lecteur vidéo de Toolkit** (tuile « Vidéos PC »). Il lit le d
 **Pas encore testé sur la TV** : c'est le but de la visite.
 
 ## 1. À avoir sous la main
-- **L'identifiant et le mot de passe Windows du PC** qui partage les vidéos :
+- Rien si le dossier est partagé « ouvert » sur le réseau : Toolkit essaie d'abord **sans compte**, comme les autres applis.
+- Sinon (le PC refuse l'accès sans compte), **l'identifiant et le mot de passe Windows du PC** qui partage les vidéos :
   - compte Microsoft : son adresse e-mail et son mot de passe (**pas** le code PIN) ;
   - compte local : son nom et son mot de passe.
 - Astuce : si VLC lit déjà le dossier, ces infos y ont été tapées une fois, c'est les mêmes.
@@ -16,7 +17,7 @@ Nouveau : **le lecteur vidéo de Toolkit** (tuile « Vidéos PC »). Il lit le d
 ## 3. Premier lancement
 1. Ouvrir la tuile **Vidéos PC**. Elle est à la fin de la grille : appui long sur OK › Déplacer, pour la ranger où tu veux.
 2. Choisir le PC dans la liste. S'il n'y est pas : « Saisir l'adresse du PC » (voir le 6).
-3. Remplir l'identifiant et le mot de passe, puis **Se connecter**.
+3. Toolkit essaie sans compte. Si le PC refuse, il demande l'identifiant et le mot de passe, puis **Se connecter**.
 4. Choisir le dossier partagé. C'est fait une fois pour toutes : la tuile rouvre ensuite le dernier dossier.
 
 ## 4. La télécommande dans le lecteur
