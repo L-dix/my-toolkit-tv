@@ -77,9 +77,10 @@ object Smb {
         val conn = client.connect(host)
         val opened = if (user.isBlank()) {
             // Without an account, as other apps do: Windows' guest, else an anonymous session.
-            runCatching { conn.authenticate(AuthenticationContext.guest()) }
-                .getOrElse { conn.authenticate(AuthenticationContext.anonymous()) }
+            runCatching { conn.authenticate(AuthenticationContext.guest()).also { loginKind = "invité" } }
+                .getOrElse { conn.authenticate(AuthenticationContext.anonymous()).also { loginKind = "anonyme" } }
         } else {
+            loginKind = "compte"
             // "PC\name" or "DOMAIN\name"; a Microsoft account is just its e-mail address.
             val domain = user.substringBefore('\\', "")
             conn.authenticate(AuthenticationContext(user.substringAfter('\\'), password.toCharArray(), domain))
@@ -126,14 +127,29 @@ object Smb {
                 (it is SMBApiException && it.status in EXPIRED)
         }
 
-    /** Folders shared by the PC, without Windows' hidden admin shares (C$, ADMIN$, IPC$). */
+    /**
+     * Folders shared by the PC, without Windows' hidden ones (C$, ADMIN$, IPC$). Windows often
+     * won't list them to a session without an account: then the usual names are tried one by one.
+     */
     fun listShares(host: String, user: String, password: String): List<String> = retrying {
-        val transport = SMBTransportFactories.SRVSVC.getTransport(session(host, user, password))
-        ServerService(transport).shares1
-            .filter { (it.type and 0xFF) == 0 && !it.netName.endsWith("$") }
-            .map { it.netName }
+        val opened = session(host, user, password)
+        val listed = runCatching {
+            val service = ServerService(SMBTransportFactories.SRVSVC.getTransport(opened))
+            runCatching { service.shares1.filter { (it.type and 0xF) !in NOT_FOLDERS }.map { it.netName } }
+                .getOrElse { service.shares0.map { it.netName } }
+        }.getOrDefault(emptyList()).filter { !it.endsWith("$") }
+        listed.ifEmpty { USUAL_SHARE_NAMES.filter { canOpen(opened, it) } }
+            .distinctBy { it.lowercase() }
             .sortedWith(String.CASE_INSENSITIVE_ORDER)
     }
+
+    private fun canOpen(session: Session, share: String): Boolean =
+        runCatching { session.connectShare(share).use { it is DiskShare } }.getOrDefault(false)
+
+    /** How the last connection logged in: "compte", "invité" or "anonyme". */
+    @Volatile
+    var loginKind = ""
+        private set
 
     /** Subfolders and videos of [folder] ("" = the share's root): folders first, then by name. */
     fun listVideos(server: SmbServer, folder: String): List<SmbEntry> =
@@ -301,6 +317,13 @@ object Smb {
     private const val SCAN_TIMEOUT_MS = 600
     /** Header (12) + question name (34) + type, class, TTL, length (10). */
     private const val NAMES_OFFSET = 56
+    /** Printers, devices and IPC: not folders. */
+    private val NOT_FOLDERS = setOf(1, 2, 3)
+    private val USUAL_SHARE_NAMES = listOf(
+        "Users", "Videos", "Vidéos", "Video", "Vidéo", "Films", "Film", "Movies", "Series", "Séries",
+        "Media", "Médias", "Partage", "Public", "Share", "Shared", "Downloads", "Téléchargements",
+        "Download", "Documents", "Data", "Disque", "D", "E", "F",
+    )
     private val ACCOUNT_REFUSED = setOf(
         NtStatus.STATUS_LOGON_FAILURE, NtStatus.STATUS_ACCESS_DENIED, NtStatus.STATUS_ACCOUNT_DISABLED,
         NtStatus.STATUS_NOT_SUPPORTED,

@@ -85,7 +85,7 @@ private sealed interface Screen {
 /** One line of the list; [key] is the file path, or ":name" for the other entries. */
 private data class ListEntry(val key: String, val title: String, val subtitle: String, val onClick: () -> Unit)
 
-private enum class Field { Address, User, Password }
+private enum class Field { Address, User, Password, Share }
 
 @Composable
 private fun VideosScreen(visits: Int, onClose: () -> Unit) {
@@ -167,14 +167,28 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                     runCatching { Smb.listShares(current.host, current.user, current.password) }
                 }
                 result.onSuccess { shares ->
-                    status = if (shares.isEmpty()) "Ce PC ne partage aucun dossier." else "Choisis le dossier partagé où sont les vidéos."
+                    status = when {
+                        shares.isNotEmpty() -> "Choisis le dossier partagé où sont les vidéos."
+                        Smb.loginKind == "compte" -> "Le PC ne montre aucun dossier partagé à ce compte. Saisis son nom."
+                        else -> "Le PC accepte la connexion sans compte (${Smb.loginKind}) mais ne montre pas ses dossiers. " +
+                            "Saisis le nom du dossier partagé, ou connecte-toi avec un compte."
+                    }
                     rows = shares.map { share ->
                         ListEntry(share, share, "Dossier partagé") {
                             val server = SmbServer(current.host, current.user, current.password, share)
                             prefs.server = server
                             open(Screen.Folder(server, ""))
                         }
-                    }
+                    } + listOfNotNull(
+                        ListEntry(":share", "Saisir le nom du dossier partagé", "Celui sous lequel le PC le partage, par exemple Vidéos") {
+                            editing = Field.Share
+                        },
+                        if (current.user.isBlank()) {
+                            ListEntry(":account", "Se connecter avec un compte Windows", "Si le PC demande un identifiant") {
+                                open(Screen.Login(current.host, current.name))
+                            }
+                        } else null,
+                    )
                 }.onFailure {
                     if (current.withoutAccount && Smb.needsAccount(it)) {
                         open(Screen.Login(current.host, current.name, refused = true))
@@ -210,6 +224,9 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                     status = Smb.describe(it)
                     rows = listOfNotNull(
                         ListEntry(":retry", "Réessayer", "") { searchRound++ },
+                        if (server.user.isBlank()) ListEntry(":account", "Se connecter avec un compte Windows", "Si le PC demande un identifiant") {
+                            open(Screen.Login(server.host, null))
+                        } else null,
                         if (current.path.isNotEmpty()) ListEntry(":root", "Revenir au début du dossier partagé", "") {
                             open(Screen.Folder(server, ""))
                         } else null,
@@ -277,6 +294,22 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                 editing = null
             },
             password = true,
+        )
+        Field.Share -> TextInputDialog(
+            title = "Nom du dossier partagé",
+            hint = "Sur le PC : clic droit sur le dossier › Propriétés › Partage, « Chemin réseau » \\\\PC\\Nom",
+            initial = "",
+            parse = { text -> text.split('\\', '/').lastOrNull { it.isNotBlank() }?.trim() },
+            onDismiss = { editing = null },
+            onSave = { name ->
+                editing = null
+                (screen as? Screen.Shares)?.let {
+                    val server = SmbServer(it.host, it.user, it.password, name)
+                    prefs.server = server
+                    open(Screen.Folder(server, ""))
+                }
+            },
+            invalidText = "Nom non reconnu",
         )
         null -> Unit
     }
