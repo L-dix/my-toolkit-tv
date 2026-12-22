@@ -170,7 +170,7 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                     status = when {
                         shares.isNotEmpty() -> "Choisis le dossier partagé où sont les vidéos."
                         Smb.loginKind == "compte" -> "Le PC ne montre aucun dossier partagé à ce compte. Saisis son nom."
-                        else -> "Le PC accepte la connexion sans compte (${Smb.loginKind}) mais ne montre pas ses dossiers. " +
+                        else -> "Le PC accepte la connexion sans compte mais ne montre pas ses dossiers. " +
                             "Saisis le nom du dossier partagé, ou connecte-toi avec un compte."
                     }
                     rows = shares.map { share ->
@@ -180,7 +180,7 @@ private fun VideosScreen(visits: Int, onClose: () -> Unit) {
                             open(Screen.Folder(server, ""))
                         }
                     } + listOfNotNull(
-                        ListEntry(":share", "Saisir le nom du dossier partagé", "Celui sous lequel le PC le partage, par exemple Vidéos") {
+                        ListEntry(":share", "Saisir le nom du dossier partagé", "Celui sous lequel le PC le partage, par exemple PARTAGE TV") {
                             editing = Field.Share
                         },
                         if (current.user.isBlank()) {

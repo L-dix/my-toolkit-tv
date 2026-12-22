@@ -37,6 +37,7 @@ Fork de teja2495/my-toolkit-tv, personnalisé pour une seule TV. Lire ce fichier
   - sous-titres .srt/.ass/.vtt à côté de la vidéo chargés automatiquement ;
   - aussi proposé dans « Ouvrir avec » (VIEW video/*).
 - Règles R8 des bibliothèques SMB dans `app/proguard-rules.pro`.
+- **smbj est patché** (`app/libs/smbj-0.15.0-toolkit.jar`, source et script dans `third_party/smbj-patch/`) : Windows 11 24H2 exige la signature et smbj refusait alors tout invité. `Smb.guestSession` essaie l'invité signé (comme VLC/libsmb2), puis non signé, chacun vérifié en ouvrant IPC$ en 6 s. dcerpc est déclaré sans son smbj Maven. Testé dans le conteneur contre Samba (`server signing = mandatory`) : apt `samba`, harnais Java avec les jars de Maven Central.
 - Notes pour la visite de l'utilisateur à la TV : `A_FAIRE_A_LA_TV.md` (tests à faire, quoi rapporter). Lire ses retours à la lumière de ce fichier.
 - Pistes si c'est encore saccadé : lectures SMB en parallèle (`readAsync`, plusieurs requêtes en vol), tampon plus gros, vérifier le débit Wi-Fi.
 

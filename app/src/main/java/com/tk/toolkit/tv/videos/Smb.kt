@@ -17,6 +17,7 @@ import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.common.SMBRuntimeException
 import com.hierynomus.spnego.SpnegoException
 import com.hierynomus.smbj.connection.Connection
+import com.hierynomus.smbj.connection.SMBSessionBuilder
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.File
@@ -36,6 +37,9 @@ import java.net.UnknownHostException
 import java.util.EnumSet
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+
+/** The PC let the guest in but left its first request unanswered (a signature it won't check). */
+class GuestUnanswered : IOException("Le PC ne répond pas à la connexion invité")
 
 /** One entry of a shared folder; [path] is relative to the share, with "/" separators. */
 data class SmbEntry(val name: String, val path: String, val isFolder: Boolean, val size: Long)
@@ -74,21 +78,79 @@ object Smb {
         val current = session
         if (current != null && key == sessionKey && connection?.isConnected == true) return current
         reset()
-        val conn = client.connect(host)
-        val opened = if (user.isBlank()) {
-            // Without an account, as other apps do: Windows' guest, else an anonymous session.
-            runCatching { conn.authenticate(AuthenticationContext.guest()).also { loginKind = "invité" } }
-                .getOrElse { conn.authenticate(AuthenticationContext.anonymous()).also { loginKind = "anonyme" } }
+        if (user.isBlank()) {
+            guestSession(host)
         } else {
-            loginKind = "compte"
+            val conn = client.connect(host)
             // "PC\name" or "DOMAIN\name"; a Microsoft account is just its e-mail address.
             val domain = user.substringBefore('\\', "")
-            conn.authenticate(AuthenticationContext(user.substringAfter('\\'), password.toCharArray(), domain))
+            session = runCatching {
+                conn.authenticate(AuthenticationContext(user.substringAfter('\\'), password.toCharArray(), domain))
+            }.onFailure { runCatching { conn.close() } }.getOrThrow()
+            connection = conn
+            loginKind = "compte"
         }
-        connection = conn
-        session = opened
         sessionKey = key
-        return opened
+        return session!!
+    }
+
+    /** Which guest signing worked last on each PC, tried first next time. */
+    private val guestSigningOf = HashMap<String, Int>()
+
+    /**
+     * Without an account, as VLC does: Windows' guest ("Guest", empty password). A PC that requires
+     * signing (Windows 11 24H2 by default) shuts out guests that don't sign: the patched smbj then
+     * signs with the empty password's key, as VLC does, else the next try goes on unsigned. A PC
+     * may drop a request it can't check without answering, so each try opens IPC$ within a few
+     * seconds before it is kept.
+     */
+    private fun guestSession(host: String) {
+        val tries = (listOfNotNull(guestSigningOf[host]) + GUEST_SIGNINGS).distinct()
+        var failure: Exception? = null
+        for (signing in tries) {
+            SMBSessionBuilder.guestSigning = signing
+            val conn = try {
+                client.connect(host)
+            } catch (e: Exception) {
+                throw failure?.also { it.addSuppressed(e) } ?: e
+            }
+            try {
+                val opened = conn.authenticate(AuthenticationContext.guest())
+                checkWithin(conn, opened)
+                guestSigningOf[host] = signing
+                connection = conn
+                session = opened
+                loginKind = "invité"
+                return
+            } catch (e: Exception) {
+                runCatching { conn.close(true) }
+                // The PC's own refusal says more than a request it left unanswered.
+                val previous = failure
+                if (previous == null) {
+                    failure = e
+                } else if (e.causes().any { it is SMBApiException }) {
+                    e.addSuppressed(previous)
+                    failure = e
+                } else {
+                    previous.addSuppressed(e)
+                }
+            }
+        }
+        throw failure!!
+    }
+
+    private fun checkWithin(conn: Connection, opened: Session) {
+        val check = Executors.newSingleThreadExecutor()
+        try {
+            check.submit<Unit> { opened.connectShare("IPC$").close() }.get(CHECK_SECONDS, TimeUnit.SECONDS)
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause as? Exception ?: e
+        } catch (e: java.util.concurrent.TimeoutException) {
+            runCatching { conn.close(true) }
+            throw GuestUnanswered()
+        } finally {
+            check.shutdownNow()
+        }
     }
 
     @Synchronized
@@ -146,7 +208,7 @@ object Smb {
     private fun canOpen(session: Session, share: String): Boolean =
         runCatching { session.connectShare(share).use { it is DiskShare } }.getOrDefault(false)
 
-    /** How the last connection logged in: "compte", "invité" or "anonyme". */
+    /** How the last connection logged in: "compte" or "invité". */
     @Volatile
     var loginKind = ""
         private set
@@ -221,6 +283,7 @@ object Smb {
     fun needsAccount(error: Throwable): Boolean {
         val status = error.causes().filterIsInstance<SMBApiException>().firstOrNull()?.status
         if (status in ACCOUNT_REFUSED) return true
+        if (error.causes().any { it is GuestUnanswered }) return true
         // Guest refused for want of signing and the like: smbj's own errors, the network being fine.
         return !isUnreachable(error) && error.causes().any { it is SMBRuntimeException || it is SpnegoException }
     }
@@ -232,6 +295,8 @@ object Smb {
             status == NtStatus.STATUS_LOGON_FAILURE -> "Le PC refuse cet identifiant ou ce mot de passe."
             status == NtStatus.STATUS_PASSWORD_EXPIRED -> "Le mot de passe de ce compte Windows a expiré."
             status == NtStatus.STATUS_ACCESS_DENIED -> "Le PC refuse l'accès à ce dossier avec ce compte."
+            error.causes().any { it is GuestUnanswered } ->
+                "Le PC n'accepte pas la connexion sans compte : connecte-toi avec un compte Windows du PC."
             status == NtStatus.STATUS_BAD_NETWORK_NAME -> "Ce dossier partagé n'existe plus sur le PC."
             isUnreachable(error) -> "Le PC ne répond pas : est-il allumé, réveillé et sur le même Wi-Fi que la TV ?"
             else -> error.message ?: error.javaClass.simpleName
@@ -322,8 +387,12 @@ object Smb {
     private val USUAL_SHARE_NAMES = listOf(
         "Users", "Videos", "Vidéos", "Video", "Vidéo", "Films", "Film", "Movies", "Series", "Séries",
         "Media", "Médias", "Partage", "Public", "Share", "Shared", "Downloads", "Téléchargements",
-        "Download", "Documents", "Data", "Disque", "D", "E", "F",
+        "Download", "Documents", "Data", "Disque", "D", "E", "F", "PARTAGE TV", "Partage TV", "TV",
+        "PartageTV", "Partage_TV", "Partage-TV", "Partages", "Commun", "Videos TV", "Vidéos TV",
     )
+    /** Signed as VLC does first, then unsigned: see [guestSession]. */
+    private val GUEST_SIGNINGS = listOf(SMBSessionBuilder.GUEST_SIGNING_ON, SMBSessionBuilder.GUEST_SIGNING_OFF)
+    private const val CHECK_SECONDS = 6L
     private val ACCOUNT_REFUSED = setOf(
         NtStatus.STATUS_LOGON_FAILURE, NtStatus.STATUS_ACCESS_DENIED, NtStatus.STATUS_ACCOUNT_DISABLED,
         NtStatus.STATUS_NOT_SUPPORTED,

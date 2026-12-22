@@ -3,6 +3,13 @@
 Nouveau : **le lecteur vidéo de Toolkit** (tuile « Vidéos PC »). Il lit le dossier partagé du PC en Wi-Fi, avec les décodeurs de la TV (fluide comme le lecteur natif). Il passe la main à VLC tout seul quand la TV ne sait pas décoder un fichier.
 **Pas encore testé sur la TV** : c'est le but de la visite.
 
+## 0. Ce qui a changé le 22/12 (« ce PC ne partage aucun dossier »)
+- Cause trouvée : Windows 11 (24H2) exige par défaut la **signature SMB**. La bibliothèque SMB de Toolkit refusait alors la connexion invité, alors que VLC passe outre.
+- Toolkit fait maintenant comme VLC : invité « Guest » sans mot de passe, d'abord signé, puis non signé. Il garde la manière qui marche.
+- « PARTAGE TV » fait partie des noms essayés si le PC ne donne pas la liste de ses dossiers. Sinon : « Saisir le nom du dossier partagé » › `PARTAGE TV`.
+- Vérifier d'abord que la version installée est la bonne (Toolkit Installer › Mettre à jour) : le message « ce PC ne partage aucun dossier » n'existe plus.
+- Si Toolkit demande quand même un compte : le compte Windows du PC (voir le 1) marche toujours. Sinon, à noter pour Claude : le message affiché.
+
 ## 1. À avoir sous la main
 - Rien si le dossier est partagé « ouvert » sur le réseau : Toolkit essaie d'abord **sans compte**, comme les autres applis.
 - Sinon (le PC refuse l'accès sans compte), **l'identifiant et le mot de passe Windows du PC** qui partage les vidéos :

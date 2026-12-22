@@ -94,8 +94,17 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.ffmpeg)
-    implementation(libs.smbj)
-    implementation(libs.smbj.rpc)
+    // smbj with a patched login, so guests get in when the PC requires signing: see
+    // third_party/smbj-patch. Its own dependencies are listed by hand, and the unpatched smbj
+    // that dcerpc asks for is left out.
+    implementation(files("libs/smbj-0.15.0-toolkit.jar"))
+    implementation(libs.asn.one)
+    implementation(libs.mbassador)
+    implementation(libs.slf4j.api)
+    implementation(libs.bouncycastle)
+    implementation(libs.smbj.rpc) {
+        exclude(group = "com.hierynomus", module = "smbj")
+    }
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
