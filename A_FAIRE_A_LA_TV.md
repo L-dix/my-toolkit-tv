@@ -9,6 +9,9 @@ Nouveau : **le lecteur vidéo de Toolkit** (tuile « Vidéos PC »). Il lit le d
 - « PARTAGE TV » fait partie des noms essayés si le PC ne donne pas la liste de ses dossiers. Sinon : « Saisir le nom du dossier partagé » › `PARTAGE TV`.
 - Vérifier d'abord que la version installée est la bonne (Toolkit Installer › Mettre à jour) : le message « ce PC ne partage aucun dossier » n'existe plus.
 - Si Toolkit demande quand même un compte : le compte Windows du PC (voir le 1) marche toujours. Sinon, à noter pour Claude : le message affiché.
+- **Sans le mot de passe Microsoft** (plan B, sur le PC, il suffit d'être sur la session habituelle et de cliquer « Oui ») :
+  - **B1, le plus simple :** clic droit sur Démarrer › « Terminal (admin) », puis taper `Set-SmbServerConfiguration -RequireSecuritySignature $false -Force` et Entrée. Relancer Vidéos PC sur la TV : l'accès sans compte doit passer. Pour annuler : la même commande avec `$true`.
+  - **B2 :** créer un compte local juste pour la TV : Paramètres › Comptes › Autres utilisateurs › Ajouter un compte › « Je ne dispose pas des informations de connexion de cette personne » › « Ajouter un utilisateur sans compte Microsoft ». Nom `tv`, un mot de passe simple. Dans Toolkit : « Se connecter avec un compte Windows », identifiant `tv`.
 
 ## 1. À avoir sous la main
 - Rien si le dossier est partagé « ouvert » sur le réseau : Toolkit essaie d'abord **sans compte**, comme les autres applis.
